@@ -361,8 +361,16 @@ class RaceCoreEnv:
         def update_sim_data(
             data: SimData, mjx_data: Data, key: jax.random.PRNGKey
         ) -> tuple[SimData, Data]:
-            # Randomized drone pos
-            pos = data.states.pos.at[...].set(self.drone["pos"])
+            # Randomized drone pos — only reset positions for masked (crashed) envs.
+            # When mask is None (full reset), reset all; when mask is a boolean array,
+            # preserve flying envs' current positions so custom spawn patches survive.
+            if mask is None:
+                pos = data.states.pos.at[...].set(self.drone["pos"])
+            else:
+                new_pos = jp.broadcast_to(
+                    jp.array(self.drone["pos"]), data.states.pos.shape
+                )
+                pos = jp.where(mask[:, None, None], new_pos, data.states.pos)
             data = data.replace(states=data.states.replace(pos=pos))
 
             mjx_data = self.randomize_track(

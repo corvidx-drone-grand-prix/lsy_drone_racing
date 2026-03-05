@@ -1,4 +1,35 @@
 services:
+  # ── G&CNet GPU training ──────────────────────────────────────────────────────
+  # Prerequisites: Docker Desktop with WSL2 backend + NVIDIA Container Toolkit
+  # Run: docker compose --profile train up --build
+  # Interactive: docker compose run --rm train bash
+  train:
+    profiles:
+      - train
+    build:
+      dockerfile: lsy_drone_racing/docker/Train.Dockerfile
+      context: ..   # v1/ — gives access to both lsy_drone_racing/ and monorace/
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    shm_size: '2gb'   # SubprocVecEnv workers use PyTorch multiprocessing (default 64MB → BrokenPipeError)
+    volumes:
+      # Persist checkpoints and logs on the host (outside the container)
+      - C:/Users/alexj/Documents/monorace/checkpoints:/workspace/monorace/checkpoints
+      - C:/Users/alexj/Documents/monorace/logs:/workspace/monorace/logs
+      # Live-mount configs so yaml changes never require a rebuild
+      - C:/Users/alexj/Documents/v1/monorace/configs:/workspace/monorace/configs
+    environment:
+      - WANDB_API_KEY=${WANDB_API_KEY:-}
+    # Override CMD to run a specific config:
+    #   docker compose run --rm train python -m monorace.training.train_gcnet \
+    #     --config configs/train.yaml --total_timesteps 10000 --no_wandb
+
+  # ── Simulation (existing) ────────────────────────────────────────────────────
   sim:
     build:
       dockerfile: ./docker/Sim.Dockerfile
